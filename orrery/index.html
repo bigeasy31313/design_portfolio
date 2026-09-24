@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>The Probability Orrery</title>
+<meta name="description" content="An interactive observatory of prediction markets: live venue odds as orbiting bodies, an LMSR market-maker you can push, a crowd simulator, a calibration lab and an edge calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  /* Deliberately single-theme: a night-sky observatory. Every color is set explicitly. */
+  :root {
+    color-scheme: dark;
+    --void: #070817;
+    --deep: #0d1030;
+    --panel: #11153a;
+    --line: rgba(206, 196, 255, 0.14);
+    --line-strong: rgba(206, 196, 255, 0.28);
+    --star: #ece8f7;
+    --dim: #a29fc2;
+    --faint: #6e6b92;
+    --brass: #d8b26a;
+    --brass-soft: rgba(216, 178, 106, 0.16);
+    --yes: #5ee3c8;
+    --no: #f07aa5;
+    --display: "Unbounded", "Arial Black", system-ui, sans-serif;
+    --body: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    background: var(--void);
+    background-image:
+      radial-gradient(1200px 600px at 80% -10%, rgba(94, 227, 200, 0.07), transparent 60%),
+      radial-gradient(900px 700px at -10% 30%, rgba(240, 122, 165, 0.06), transparent 60%);
+    color: var(--star);
+    font: 400 16px/1.6 var(--body);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--brass); text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--brass); outline-offset: 3px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-inline: 20px; }
+
+  /* nav */
+  .bar {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10;
+    background: rgba(7, 8, 23, 0.82); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .bar .wrap { display: flex; align-items: center; gap: 24px; min-height: 56px; }
+  .mark { font: 500 13px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--star); text-decoration: none; white-space: nowrap; }
+  .mark span { color: var(--brass); }
+  .bar nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: auto; }
+  .bar nav::-webkit-scrollbar { display: none; }
+  .bar nav a {
+    font: 500 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--dim); text-decoration: none; padding: 8px 10px; border-radius: 6px; white-space: nowrap;
+  }
+  .bar nav a:hover { color: var(--star); background: var(--brass-soft); }
+
+  /* type */
+  .eyebrow { font: 500 11px/1.4 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--brass); margin: 0; }
+  h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+  h1 { font-weight: 300; font-size: clamp(34px, 6vw, 68px); line-height: 1.02; letter-spacing: -0.02em; }
+  h1 em { font-style: normal; font-weight: 700; color: var(--brass); }
+  h2 { font-weight: 500; font-size: clamp(26px, 3.6vw, 40px); line-height: 1.1; letter-spacing: -0.01em; }
+  h3 { font-weight: 500; font-size: 15px; letter-spacing: 0.02em; }
+  p { margin: 0; }
+  .lede { color: var(--dim); font-size: 17px; max-width: 62ch; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .yes { color: var(--yes); } .no { color: var(--no); } .brass { color: var(--brass); }
+
+  section { padding-block: 72px; border-top: 1px solid var(--line); }
+  .head { display: grid; gap: 14px; margin-bottom: 36px; }
+
+  /* hero */
+  .hero { border-top: 0; padding-block: 40px 56px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .hero-copy { display: grid; gap: 22px; }
+  .orrery-box { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; justify-self: center; }
+  .orrery-box canvas { width: 100%; height: 100%; display: block; }
+  .readings { display: grid; gap: 10px; margin-top: 4px; }
+  .reading {
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: baseline;
+    padding: 12px 0; border-top: 1px solid var(--line);
+  }
+  .reading .name { font-weight: 600; }
+  .reading .src { grid-column: 1 / -1; font: 12px/1.4 var(--mono); color: var(--faint); }
+  .reading .vals { font: 600 15px/1 var(--mono); display: flex; gap: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; }
+  .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .spread { font: 12px/1.4 var(--mono); color: var(--brass); grid-column: 1 / -1; }
+
+  /* mass */
+  .mass-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .tile { background: var(--void); padding: 20px; display: grid; gap: 6px; align-content: start; }
+  .tile .big { font: 500 clamp(24px, 3vw, 32px)/1 var(--display); letter-spacing: -0.01em; }
+  .tile .lbl { font-size: 13px; color: var(--dim); }
+  .mass-svg { width: 100%; height: auto; display: block; }
+
+  /* instrument panels */
+  .inst { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .controls { display: grid; gap: 18px; padding: 22px; background: var(--deep); border: 1px solid var(--line); border-radius: 14px; }
+  .field { display: grid; gap: 8px; }
+  .field label { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--dim); }
+  .field label output, .field label .num { color: var(--star); }
+  input[type=range] { width: 100%; accent-color: var(--brass); }
+  input[type=number] {
+    width: 100%; background: var(--void); color: var(--star); border: 1px solid var(--line-strong);
+    border-radius: 8px; padding: 10px 12px; font: 500 15px/1 var(--mono);
+  }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    font: 600 12px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+    padding: 12px 10px; border-radius: 8px; border: 1px solid var(--line-strong);
+    background: transparent; color: var(--star); transition: background 0.15s, transform 0.1s;
+  }
+  button:hover { background: var(--brass-soft); }
+  button:active { transform: translateY(1px); }
+  button.b-yes { border-color: rgba(94, 227, 200, 0.5); color: var(--yes); }
+  button.b-yes:hover { background: rgba(94, 227, 200, 0.12); }
+  button.b-no { border-color: rgba(240, 122, 165, 0.5); color: var(--no); }
+  button.b-no:hover { background: rgba(240, 122, 165, 0.12); }
+  button.b-main { background: var(--brass); color: var(--void); border-color: var(--brass); }
+  button.b-main:hover { background: #e6c585; }
+  .wide { grid-column: 1 / -1; }
+  .stage { display: grid; gap: 16px; min-width: 0; }
+  .screen { position: relative; border: 1px solid var(--line); border-radius: 14px; background: var(--deep); overflow: hidden; }
+  .screen canvas { display: block; width: 100%; height: 320px; }
+  .readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .readout > div { background: var(--void); padding: 14px 16px; display: grid; gap: 4px; }
+  .readout .k { font: 11px/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+  .readout .v { font: 600 20px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+  .note { font-size: 14px; color: var(--dim); max-width: 70ch; }
+  .note code { font: 13px var(--mono); color: var(--star); background: var(--panel); padding: 2px 6px; border-radius: 4px; }
+  .log { display: grid; gap: 0; font: 13px/1.5 var(--mono); }
+  .log div { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .log div:first-child { border-top: 0; }
+  .log .muted { color: var(--faint); }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font: 12px/1.4 var(--mono); color: var(--dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { width: 18px; height: 2px; display: inline-block; }
+  .verdict { padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line-strong); font-size: 15px; }
+  .verdict strong { font-family: var(--display); font-weight: 500; }
+  .findings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 36px; }
+  .finding { display: grid; gap: 8px; align-content: start; padding-top: 16px; border-top: 2px solid var(--brass); }
+  .finding .big { font: 500 28px/1 var(--display); }
+  .finding p { font-size: 14px; color: var(--dim); }
+  .sources ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--dim); font-size: 14px; }
+  footer { padding-block: 32px 48px; color: var(--faint); font-size: 13px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 880px) {
+    .hero-grid, .mass-grid, .inst { grid-template-columns: minmax(0, 1fr); }
+    .findings { grid-template-columns: minmax(0, 1fr); }
+    .readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .screen canvas { height: 260px; }
+    .orrery-box { max-width: 460px; }
+  }
+  @media (max-width: 480px) {
+    .tiles { grid-template-columns: minmax(0, 1fr); }
+    section { padding-block: 52px; }
+    .bar nav a { padding: 8px 6px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="mark" href="#top">Probability <span>Orrery</span></a>
+    <nav aria-label="Sections">
+      <a href="#mass">Mass</a>
+      <a href="#gravity">Gravity</a>
+      <a href="#crowd">Crowd</a>
+      <a href="#lens">Lens</a>
+      <a href="#edge">Edge</a>
+      <a href="#sources">Sources</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Prediction markets · field report, September 2026</p>
+        <h1>Every price is a body in <em>orbit</em> around the truth.</h1>
+        <p class="lede">A contract that pays $1 if something happens trades at the crowd's probability that it will. Read this dial like a clock: the top is 0%, a full turn is 100%. Where two venues price the same question, their bodies don't quite line up. That gap is the spread.</p>
+        <div class="readings" id="readings"></div>
+      </div>
+      <div class="orrery-box">
+        <canvas id="orrery" role="img" aria-label="Orrery dial: US Senate control, Democrats, Kalshi 55% and Polymarket 59%; US House control, Democrats, Polymarket 90%."></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- MASS -->
+  <section id="mass">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Mass · how big the system got</p>
+        <h2>From a moon to a gas giant in eleven months.</h2>
+        <p class="lede">Combined monthly volume on Kalshi and Polymarket went from under $5B in September 2025 to more than $50B in July 2026, carried by the World Cup, then settled at $45.33B in August. Sports is now the largest category on both venues by a wide margin.</p>
+      </div>
+      <div class="mass-grid">
+        <svg class="mass-svg" id="massSvg" viewBox="0 0 480 290" role="img" aria-label="Circles sized by area: September 2025 under 5 billion dollars; August 2026 45.33 billion dollars, of which Kalshi 37.17 billion and Polymarket 8.16 billion."></svg>
+        <div class="tiles">
+          <div class="tile"><span class="big num">$45.33B</span><span class="lbl">Combined volume, August 2026</span></div>
+          <div class="tile"><span class="big num yes">82%</span><span class="lbl">Kalshi's share of that month ($37.17B)</span></div>
+          <div class="tile"><span class="big num">$22B</span><span class="lbl">Kalshi valuation after its March 2026 raise, reportedly seeking ~$40B by June</span></div>
+          <div class="tile"><span class="big num no">$21B</span><span class="lbl">Polymarket valuation, September 2026 round led by 1789 Capital</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GRAVITY -->
+  <section id="gravity">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Gravity · how a price moves</p>
+        <h2>Push the market. Feel the pull.</h2>
+        <p class="lede">This is Robin Hanson's logarithmic market scoring rule (LMSR), the textbook automated market maker. Every share you buy bends the price toward your side, and the liquidity parameter <span class="num">b</span> sets how heavy the market is. Kalshi and Polymarket run order books today, but the physics is the same: size moves price, and deep markets resist.</p>
+      </div>
+      <div class="inst">
+        <div class="controls">
+          <div class="field">
+            <label for="lmsrB">Liquidity <span class="num">b = <output id="lmsrBOut">100</output></span></label>
+            <input type="range" id="lmsrB" min="10" max="500" step="10" value="100">
+          </div>
+          <div class="field">
+            <label for="lmsrQty">Order size <span class="num"><output id="lmsrQtyOut">25</output> shares</span></label>
+            <input type="range" id="lmsrQty" min="1" max="200" step="1" value="25">
+          </div>
+          <div class="btns">
+            <button class="b-yes" id="buyYes" type="button">Buy YES</button>
+            <button class="b-no" id="buyNo" type="button">Buy NO</button>
+            <button class="wide" id="lmsrReset" type="button">Reset market</button>
+          </div>
+          <p class="note">Cost function <code>C(q) = b·ln(e<sup>qY/b</sup> + e<sup>qN/b</sup>)</code>. A trade costs <code>C(after) − C(before)</code>. The market maker can never lose more than <code>b·ln 2</code>.</p>
+        </div>
+        <div class="stage">
+          <div class="readout">
+            <div><span class="k">YES price</span><span class="v yes" id="lmP">50.0¢</span></div>
+            <div><span class="k">Last trade cost</span><span class="v" id="lmLast">—</span></div>
+            <div><span class="k">Net YES shares</span><span class="v" id="lmNet">0</span></div>
+            <div><span class="k">Max MM loss</span><span class="v brass" id="lmMax">$69.31</span></div>
+          </div>
+          <div class="screen"><canvas id="lmsrCanvas" aria-label="Price curve: YES price against net YES shares outstanding"></canvas></div>
+          <div class="log" id="lmLog" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CROWD -->
+  <section id="crowd">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Crowd · where the price comes from</p>
+        <h2>Six hundred strangers, one hidden truth.</h2>
+        <p class="lede">A market is opened on an event with a secret true probability. Traders arrive one by one. Informed traders see a noisy glimpse of the truth, noise traders shove the price at random, and longshot chasers buy whichever side is cheap. Watch the price find the truth, then reveal it.</p>
+      </div>
+      <div class="inst">
+        <div class="controls">
+          <div class="field">
+            <label for="crInformed">Informed traders <span class="num"><output id="crInformedOut">40</output>%</span></label>
+            <input type="range" id="crInformed" min="0" max="100" step="5" value="40">
+          </div>
+          <div class="field">
+            <label for="crChasers">Longshot chasers <span class="num"><output id="crChasersOut">20</output>%</span></label>
+            <input type="range" id="crChasers" min="0" max="60" step="5" value="20">
+          </div>
+          <div class="field">
+            <label for="crNoise">Signal noise σ <span class="num"><output id="crNoiseOut">0.20</output></span></label>
+            <input type="range" id="crNoise" min="0.02" max="0.5" step="0.02" value="0.2">
+          </div>
+          <p class="note" id="crMix">Noise traders make up the remaining 40%.</p>
+          <div class="btns">
+            <button class="b-main" id="crRun" type="button">New market</button>
+            <button id="crReveal" type="button" aria-pressed="false">Reveal truth</button>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="readout">
+            <div><span class="k">Final price</span><span class="v yes" id="crFinal">—</span></div>
+            <div><span class="k">Hidden truth</span><span class="v brass" id="crTruth">??</span></div>
+            <div><span class="k">Error</span><span class="v" id="crErr">??</span></div>
+            <div><span class="k">Trades</span><span class="v">600</span></div>
+          </div>
+          <div class="screen"><canvas id="crowdCanvas" aria-label="Price path of a simulated market over 600 trades"></canvas></div>
+          <div class="legend">
+            <span><i style="background: var(--yes)"></i>Market price</span>
+            <span><i style="background: var(--brass)"></i>Hidden truth (after reveal)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LENS -->
+  <section id="lens">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Lens · is 20¢ really 20%?</p>
+        <h2>Calibration bends at the edges.</h2>
+        <p class="lede">A market is calibrated when things priced at 20¢ happen 20% of the time. Real venues bend: on Kalshi, contracts under 30¢ win about 7 points less often than their price implies. This lab runs 600 markets with the crowd you set above, resolves each one, and plots how often each price bucket actually came true. Raise the longshot chasers and watch the left end sag below the line.</p>
+      </div>
+      <div class="inst">
+        <div class="controls">
+          <p class="note">Uses the crowd mix from the section above. Each market's outcome is drawn from its hidden truth.</p>
+          <div class="btns">
+            <button class="b-main wide" id="calRun" type="button">Run 600 markets</button>
+          </div>
+          <div class="readout" style="grid-template-columns: 1fr 1fr;">
+            <div><span class="k">Brier score</span><span class="v" id="calBrier">—</span></div>
+            <div><span class="k">Bias under 30¢</span><span class="v no" id="calBias">—</span></div>
+          </div>
+          <p class="note">Lower Brier is better. For reference, Kalshi's macro markets score 0.081 one hour before close and 0.159 thirty days out.</p>
+        </div>
+        <div class="stage">
+          <div class="screen"><canvas id="calCanvas" aria-label="Calibration chart: final price bucket against observed win rate"></canvas></div>
+          <div class="legend">
+            <span><i style="background: var(--dim)"></i>Perfect calibration</span>
+            <span><i style="background: var(--yes); height: 8px; width: 8px; border-radius: 50%"></i>Simulated bucket (size = markets)</span>
+          </div>
+        </div>
+      </div>
+      <div class="findings">
+        <div class="finding"><span class="big num no">−7.2 pts</span><p>Bias on Kalshi contracts priced below 30¢, across 300,000+ contracts. Longshots are overpriced.</p></div>
+        <div class="finding"><span class="big num no">−32%</span><p>Average return for takers, who cross the spread. Makers, who post quotes, averaged about −10%.</p></div>
+        <div class="finding"><span class="big num">$583.5M</span><p>Lost by ordinary Kalshi users from launch to May 2026, $371.6M of it on sports.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EDGE -->
+  <section id="edge">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Edge · before you press buy</p>
+        <h2>Price your conviction.</h2>
+        <p class="lede">Enter the market price and your own probability. The calculator picks the side, subtracts Kalshi's taker fee, and sizes the bet with the Kelly criterion. Most people should bet a fraction of Kelly, or nothing.</p>
+      </div>
+      <div class="inst">
+        <div class="controls">
+          <div class="field">
+            <label for="edPrice">YES price <span class="num"><output id="edPriceOut">55</output>¢</span></label>
+            <input type="range" id="edPrice" min="1" max="99" step="1" value="55">
+          </div>
+          <div class="field">
+            <label for="edMine">Your probability <span class="num"><output id="edMineOut">62</output>%</span></label>
+            <input type="range" id="edMine" min="1" max="99" step="1" value="62">
+          </div>
+          <div class="field">
+            <label for="edBank">Bankroll ($)</label>
+            <input type="number" id="edBank" min="0" step="50" value="1000" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="edFrac">Kelly fraction <span class="num"><output id="edFracOut">0.25</output>×</span></label>
+            <input type="range" id="edFrac" min="0.05" max="1" step="0.05" value="0.25">
+          </div>
+          <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--dim)"><input type="checkbox" id="edFee" checked> Include taker fee (0.07 × P × (1−P), rounded up)</label>
+        </div>
+        <div class="stage">
+          <div class="verdict" id="edVerdict"></div>
+          <div class="readout">
+            <div><span class="k">Side</span><span class="v" id="edSide">—</span></div>
+            <div><span class="k">All-in cost</span><span class="v" id="edCost">—</span></div>
+            <div><span class="k">EV per $1</span><span class="v" id="edEv">—</span></div>
+            <div><span class="k">Full Kelly</span><span class="v" id="edKelly">—</span></div>
+          </div>
+          <div class="readout">
+            <div><span class="k">Stake</span><span class="v brass" id="edStake">—</span></div>
+            <div><span class="k">Contracts</span><span class="v" id="edQty">—</span></div>
+            <div><span class="k">Win pays</span><span class="v yes" id="edWin">—</span></div>
+            <div><span class="k">Loss costs</span><span class="v no" id="edLoss">—</span></div>
+          </div>
+          <p class="note">This models one contract at a time; fees on Kalshi are charged per order and rounded up to the cent, so small orders pay slightly more. Not financial advice.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sources" class="sources">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Sources · as reported, mid-September 2026</p>
+        <h2>Where these numbers come from.</h2>
+      </div>
+      <ol>
+        <li>Venue odds for Senate and House control: <a href="https://www.cnbc.com/2026/09/16/prediction-markets-say-democrats-are-slightly-favored-to-win-senate.html" target="_blank" rel="noopener">CNBC, Sep 16 2026</a>; <a href="https://picksandparlays.net/news/2026-midterm-odds-democrats-60-senate-90-house-kalshi-promo-code" target="_blank" rel="noopener">Picks and Parlays, Sep 18 2026</a>. Prices move by the minute; these are snapshots.</li>
+        <li>Volume and market share: <a href="https://www.pewresearch.org/short-reads/2026/09/23/prediction-markets-trading-volume-doubled-between-may-and-july-largely-driven-by-sports/" target="_blank" rel="noopener">Pew Research Center, Sep 23 2026</a>; <a href="https://defirate.com/prediction-markets/volume/" target="_blank" rel="noopener">DeFi Rate volume tracker</a>; <a href="https://www.trmlabs.com/resources/blog/how-prediction-markets-scaled-to-usd-21b-in-monthly-volume-in-2026" target="_blank" rel="noopener">TRM Labs</a>.</li>
+        <li>Valuations: <a href="https://dc.fortune.com/2026/03/20/kalshi-locks-in-22-billion-valuation-gaining-slight-edge-over-its-rival-polymarket" target="_blank" rel="noopener">Fortune, Mar 20 2026</a>; <a href="https://company.gi/blog/prediction-markets-institutional-land-grab-2026" target="_blank" rel="noopener">company.gi</a>.</li>
+        <li>Calibration and longshot bias: <a href="https://cepr.org/voxeu/columns/economics-kalshi-prediction-market" target="_blank" rel="noopener">CEPR VoxEU, "The economics of the Kalshi prediction market"</a>; <a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7117919" target="_blank" rel="noopener">Krause, calibration of Kalshi macro markets (SSRN)</a>.</li>
+        <li>Maker/taker returns and user losses: <a href="https://www2.gwu.edu/~forcpgm/2026-001.pdf" target="_blank" rel="noopener">"Makers or Takers" (GWU working paper)</a>; <a href="https://rooseveltinstitute.org/blog/since-kalshis-launch-ordinary-users-have-lost-half-a-billion-dollars/" target="_blank" rel="noopener">Roosevelt Institute</a>.</li>
+        <li>Mechanism: Hanson, "Logarithmic Market Scoring Rules for Modular Combinatorial Information Aggregation" (2002). The crowd and calibration labs are simulations, not market data.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap">The Probability Orrery · Studio Apex · Built for exploration. Nothing here is investment advice.</div></footer>
+
+<script>
+(() => {
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const C = { void: css('--void'), deep: css('--deep'), star: css('--star'), dim: css('--dim'), faint: css('--faint'),
+              brass: css('--brass'), yes: css('--yes'), no: css('--no'), line: 'rgba(206,196,255,0.14)' };
+  const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = id => document.getElementById(id);
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+  // Size a canvas to its CSS box at device resolution; returns ctx + logical size.
+  function fit(canvas) {
+    const r = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: r.width, h: r.height };
+  }
+
+  /* ---------------- ORRERY ---------------- */
+  const MARKETS = [
+    { name: 'US Senate control · Democrats', src: 'Snapshot Sep 16 2026 · CNBC',
+      venues: [{ v: 'Kalshi', p: 0.55, c: 'yes' }, { v: 'Polymarket', p: 0.59, c: 'no' }] },
+    { name: 'US House control · Democrats', src: 'Snapshot Sep 18 2026 · Polymarket',
+      venues: [{ v: 'Polymarket', p: 0.90, c: 'no' }] },
+  ];
+  $('readings').innerHTML = MARKETS.map(m => {
+    const vals = m.venues.map(x => `<span class="chip ${x.c}">${x.v} ${Math.round(x.p * 100)}%</span>`).join('');
+    const spread = m.venues.length > 1
+      ? `<span class="spread">Spread ${Math.round(Math.abs(m.venues[0].p - m.venues[1].p) * 100)} pts between venues on the same question</span>` : '';
+    return `<div class="reading"><span class="name">${m.name}</span><span class="vals">${vals}</span>${spread}<span class="src">${m.src}</span></div>`;
+  }).join('');
+
+  const orr = $('orrery');
+  let stars = [];
+  function seedStars(w, h) {
+    stars = Array.from({ length: 140 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.2 + 0.2, t: Math.random() * 6.28 }));
+  }
+  let orrStart = performance.now();
+  function drawOrrery(now) {
+    const { ctx, w, h } = orrCtx;
+    const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 26;
+    const t = (now - orrStart) / 1000;
+    const sweep = reduced ? 1 : 1 - Math.pow(1 - clamp(t / 2.4, 0, 1), 3);
+    ctx.clearRect(0, 0, w, h);
+
+    for (const s of stars) {
+      const a = reduced ? 0.5 : 0.35 + 0.3 * Math.sin(t * 0.8 + s.t);
+      ctx.fillStyle = `rgba(236,232,247,${a})`;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+    }
+
+    // outer dial with percent ticks
+    ctx.strokeStyle = 'rgba(216,178,106,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke();
+    for (let i = 0; i < 100; i++) {
+      const a = -Math.PI / 2 + (i / 100) * 6.283;
+      const len = i % 25 === 0 ? 12 : i % 5 === 0 ? 7 : 3;
+      ctx.strokeStyle = i % 25 === 0 ? C.brass : 'rgba(216,178,106,0.45)';
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+      ctx.lineTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
+      ctx.stroke();
+    }
+    ctx.fillStyle = C.brass; ctx.font = `600 11px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    [[0, '0 / 100'], [25, '25'], [50, '50'], [75, '75']].forEach(([p, l]) => {
+      const a = -Math.PI / 2 + (p / 100) * 6.283;
+      ctx.fillText(l, cx + Math.cos(a) * (R + 14), cy + Math.sin(a) * (R + 14));
+    });
+
+    // sun: resolution
+    const sunR = R * 0.13;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, sunR * 2.6);
+    g.addColorStop(0, 'rgba(255,226,160,0.95)'); g.addColorStop(0.35, 'rgba(216,178,106,0.55)'); g.addColorStop(1, 'rgba(216,178,106,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, sunR * 2.6, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#f6dfa8'; ctx.beginPath(); ctx.arc(cx, cy, sunR, 0, 6.283); ctx.fill();
+    ctx.fillStyle = C.void; ctx.font = `700 ${Math.max(8, sunR * 0.28)}px ${MONO}`;
+    ctx.fillText('$1', cx, cy);
+
+    // market rings
+    MARKETS.forEach((m, i) => {
+      const r = R * (0.5 + i * 0.26);
+      ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+
+      // swept arc to the (first) venue's probability
+      const p0 = m.venues[0].p * sweep;
+      ctx.strokeStyle = 'rgba(206,196,255,0.22)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + p0 * 6.283); ctx.stroke();
+
+      if (m.venues.length > 1) {
+        const a0 = -Math.PI / 2 + m.venues[0].p * sweep * 6.283, a1 = -Math.PI / 2 + m.venues[1].p * sweep * 6.283;
+        ctx.strokeStyle = C.brass; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(cx, cy, r, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+
+      m.venues.forEach((v, j) => {
+        const a = -Math.PI / 2 + v.p * sweep * 6.283;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        const col = C[v.c];
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, 18);
+        glow.addColorStop(0, col); glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.45; ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.283); ctx.fill();
+        ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 6.283); ctx.fill();
+        // moon for texture
+        if (!reduced) {
+          const ma = t * (0.9 + j * 0.4) + i;
+          ctx.fillStyle = 'rgba(236,232,247,0.7)';
+          ctx.beginPath(); ctx.arc(x + Math.cos(ma) * 12, y + Math.sin(ma) * 12, 1.4, 0, 6.283); ctx.fill();
+        }
+        // label outward from the body
+        const lx = cx + Math.cos(a) * (r + (j === 0 ? -22 : 22)), ly = cy + Math.sin(a) * (r + (j === 0 ? -22 : 22));
+        ctx.fillStyle = col; ctx.font = `600 11px ${MONO}`;
+        ctx.fillText(Math.round(v.p * sweep * 100) + '%', lx, ly);
+      });
+      // ring name at the top-left of the ring
+      ctx.fillStyle = C.dim; ctx.font = `500 10px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText(i === 0 ? 'SENATE' : 'HOUSE', cx - 8, cy - r - 10);
+      ctx.textAlign = 'center';
+    });
+    if (!reduced) requestAnimationFrame(drawOrrery);
+  }
+  let orrCtx;
+  function layoutOrrery() { orrCtx = fit(orr); seedStars(orrCtx.w, orrCtx.h); if (reduced) drawOrrery(performance.now()); }
+
+  /* ---------------- MASS (SVG) ---------------- */
+  (function drawMass() {
+    const svg = $('massSvg');
+    const scale = 11; // px radius per sqrt($B)
+    const r5 = Math.sqrt(5) * scale, rA = Math.sqrt(45.33) * scale, rK = Math.sqrt(37.17) * scale, rP = Math.sqrt(8.16) * scale;
+    const cyA = 140, cxA = 280;
+    svg.innerHTML = `
+      <defs>
+        <radialGradient id="gA" cx="35%" cy="35%"><stop offset="0" stop-color="#5ee3c8" stop-opacity=".55"/><stop offset="1" stop-color="#5ee3c8" stop-opacity=".08"/></radialGradient>
+        <radialGradient id="gP" cx="35%" cy="35%"><stop offset="0" stop-color="#f07aa5" stop-opacity=".8"/><stop offset="1" stop-color="#f07aa5" stop-opacity=".2"/></radialGradient>
+      </defs>
+      <line x1="${70 + r5}" y1="${cyA}" x2="${cxA - rA}" y2="${cyA}" stroke="rgba(216,178,106,.5)" stroke-dasharray="3 5"/>
+      <text x="${(70 + r5 + cxA - rA) / 2}" y="${cyA - 10}" fill="#d8b26a" font-family="JetBrains Mono, monospace" font-size="12" text-anchor="middle">×9</text>
+      <circle cx="70" cy="${cyA}" r="${r5}" fill="#11153a" stroke="rgba(236,232,247,.5)" stroke-dasharray="2 3"/>
+      <text x="70" y="${cyA + r5 + 22}" fill="#ece8f7" font-family="JetBrains Mono, monospace" font-size="13" text-anchor="middle">&lt;$5B</text>
+      <text x="70" y="${cyA + r5 + 40}" fill="#a29fc2" font-family="Instrument Sans, sans-serif" font-size="12" text-anchor="middle">Sep 2025</text>
+      <circle cx="${cxA}" cy="${cyA}" r="${rA}" fill="none" stroke="rgba(216,178,106,.6)"/>
+      <circle cx="${cxA - rA + rK}" cy="${cyA}" r="${rK}" fill="url(#gA)" stroke="#5ee3c8" stroke-opacity=".7"/>
+      <circle cx="${cxA + rA - rP}" cy="${cyA}" r="${rP}" fill="url(#gP)" stroke="#f07aa5"/>
+      <text x="${cxA - rA + rK}" y="${cyA - 4}" fill="#ece8f7" font-family="JetBrains Mono, monospace" font-size="13" text-anchor="middle">Kalshi</text>
+      <text x="${cxA - rA + rK}" y="${cyA + 14}" fill="#5ee3c8" font-family="JetBrains Mono, monospace" font-size="13" text-anchor="middle">$37.17B</text>
+      <line x1="${cxA + rA - rP + rP * 0.7}" y1="${cyA - rP * 0.7}" x2="${cxA + rA + 10}" y2="${cyA - rA * 0.55}" stroke="#f07aa5" stroke-opacity=".6"/>
+      <text x="${cxA + rA + 14}" y="${cyA - rA * 0.55 - 4}" fill="#f07aa5" font-family="JetBrains Mono, monospace" font-size="13">Polymarket</text>
+      <text x="${cxA + rA + 14}" y="${cyA - rA * 0.55 + 13}" fill="#f07aa5" font-family="JetBrains Mono, monospace" font-size="13">$8.16B</text>
+      <text x="${cxA}" y="${cyA + rA + 22}" fill="#ece8f7" font-family="JetBrains Mono, monospace" font-size="13" text-anchor="middle">$45.33B</text>
+      <text x="${cxA}" y="${cyA + rA + 40}" fill="#a29fc2" font-family="Instrument Sans, sans-serif" font-size="12" text-anchor="middle">Aug 2026 · area ∝ monthly volume</text>`;
+  })();
+
+  /* ---------------- GRAVITY (LMSR) ---------------- */
+  const lm = { b: 100, qy: 0, qn: 0, last: null, log: [] };
+  const lmCost = (qy, qn, b) => { const m = Math.max(qy, qn) / b; return b * (m + Math.log(Math.exp(qy / b - m) + Math.exp(qn / b - m))); };
+  const lmPrice = (qy, qn, b) => 1 / (1 + Math.exp((qn - qy) / b));
+  function lmTrade(side) {
+    const n = +$('lmsrQty').value;
+    const before = lmCost(lm.qy, lm.qn, lm.b);
+    const p0 = lmPrice(lm.qy, lm.qn, lm.b);
+    if (side === 'yes') lm.qy += n; else lm.qn += n;
+    const cost = lmCost(lm.qy, lm.qn, lm.b) - before;
+    const p1 = lmPrice(lm.qy, lm.qn, lm.b);
+    lm.last = cost;
+    lm.log.unshift({ side, n, cost, p0, p1 });
+    lm.log = lm.log.slice(0, 5);
+    renderLmsr();
+  }
+  function renderLmsr() {
+    const p = lmPrice(lm.qy, lm.qn, lm.b);
+    $('lmP').textContent = (p * 100).toFixed(1) + '¢';
+    $('lmLast').textContent = lm.last == null ? '—' : '$' + lm.last.toFixed(2);
+    $('lmNet').textContent = (lm.qy - lm.qn > 0 ? '+' : '') + (lm.qy - lm.qn);
+    $('lmMax').textContent = '$' + (lm.b * Math.LN2).toFixed(2);
+    $('lmLog').innerHTML = lm.log.length
+      ? lm.log.map(e => `<div><span class="${e.side}">Bought ${e.n} ${e.side.toUpperCase()}</span><span>$${e.cost.toFixed(2)} · avg ${(e.cost / e.n * 100).toFixed(1)}¢</span><span class="muted">${(e.p0 * 100).toFixed(1)}→${(e.p1 * 100).toFixed(1)}¢</span></div>`).join('')
+      : `<div><span class="muted">No trades yet. Buy a side to move the price.</span><span></span><span></span></div>`;
+    drawLmsr();
+  }
+  function drawLmsr() {
+    const { ctx, w, h } = fit($('lmsrCanvas'));
+    const pad = { l: 44, r: 16, t: 18, b: 34 };
+    const X = 600; // shares range ±X
+    const px = d => pad.l + (d + X) / (2 * X) * (w - pad.l - pad.r);
+    const py = p => pad.t + (1 - p) * (h - pad.t - pad.b);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `11px ${MONO}`; ctx.fillStyle = C.faint; ctx.textBaseline = 'middle';
+    [0, 0.25, 0.5, 0.75, 1].forEach(p => {
+      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(pad.l, py(p)); ctx.lineTo(w - pad.r, py(p)); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.fillText(Math.round(p * 100) + '¢', pad.l - 8, py(p));
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    [-600, -300, 0, 300, 600].forEach(d => ctx.fillText((d > 0 ? '+' : '') + d, px(d), h - pad.b + 10));
+    ctx.textAlign = 'right'; ctx.fillText('net YES shares →', w - pad.r, pad.t + 4);
+    // curve with gradient stroke from NO to YES
+    const grad = ctx.createLinearGradient(pad.l, 0, w - pad.r, 0);
+    grad.addColorStop(0, C.no); grad.addColorStop(1, C.yes);
+    ctx.strokeStyle = grad; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let i = 0; i <= 200; i++) {
+      const d = -X + (2 * X * i) / 200, p = 1 / (1 + Math.exp(-d / lm.b));
+      i ? ctx.lineTo(px(d), py(p)) : ctx.moveTo(px(d), py(p));
+    }
+    ctx.stroke();
+    const d = clamp(lm.qy - lm.qn, -X, X), p = lmPrice(lm.qy, lm.qn, lm.b);
+    ctx.strokeStyle = 'rgba(216,178,106,0.5)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(px(d), py(p)); ctx.lineTo(px(d), py(0)); ctx.moveTo(px(d), py(p)); ctx.lineTo(pad.l, py(p)); ctx.stroke();
+    ctx.setLineDash([]);
+    const g = ctx.createRadialGradient(px(d), py(p), 0, px(d), py(p), 20);
+    g.addColorStop(0, 'rgba(246,223,168,0.8)'); g.addColorStop(1, 'rgba(216,178,106,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px(d), py(p), 20, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#f6dfa8'; ctx.beginPath(); ctx.arc(px(d), py(p), 6, 0, 6.283); ctx.fill();
+  }
+  $('buyYes').onclick = () => lmTrade('yes');
+  $('buyNo').onclick = () => lmTrade('no');
+  $('lmsrReset').onclick = () => { lm.qy = lm.qn = 0; lm.last = null; lm.log = []; renderLmsr(); };
+  $('lmsrB').oninput = e => { lm.b = +e.target.value; $('lmsrBOut').textContent = lm.b; renderLmsr(); };
+  $('lmsrQty').oninput = e => { $('lmsrQtyOut').textContent = e.target.value; };
+
+  /* ---------------- CROWD ---------------- */
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { let u = 0, v = 0; while (!u) u = r(); v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185 * v); }
+  function crowdOpts() { return { fi: +$('crInformed').value / 100, fc: +$('crChasers').value / 100, sigma: +$('crNoise').value }; }
+  // One market: each arrival pushes the price 12% of the way toward their belief.
+  function simulate(o, truth, r, N = 600, keepPath = false) {
+    let p = 0.5; const path = keepPath ? [p] : null;
+    for (let i = 0; i < N; i++) {
+      const u = r(); let v;
+      if (u < o.fi) v = truth + gauss(r) * o.sigma;
+      else if (u < o.fi + o.fc) v = p < 0.35 ? p + 0.08 : p > 0.65 ? p - 0.08 : p + (r() < 0.5 ? -0.03 : 0.03);
+      else v = p + gauss(r) * 0.12;
+      p = clamp(p + 0.12 * (clamp(v, 0.01, 0.99) - p), 0.01, 0.99);
+      if (keepPath) path.push(p);
+    }
+    return keepPath ? path : p;
+  }
+  const cr = { path: [], truth: 0.5, revealed: false, seed: 7 };
+  function normalizeMix(changed) {
+    let fi = +$('crInformed').value, fc = +$('crChasers').value;
+    if (fi + fc > 100) { if (changed === 'i') fc = 100 - fi; else fi = 100 - fc; $('crInformed').value = fi; $('crChasers').value = fc; }
+    $('crInformedOut').textContent = fi; $('crChasersOut').textContent = fc;
+    $('crMix').textContent = `Noise traders make up the remaining ${100 - fi - fc}%.`;
+  }
+  function runCrowd(newTruth) {
+    if (newTruth) { cr.seed = (Math.random() * 1e9) | 0; }
+    const r2 = rng(cr.seed);
+    cr.truth = 0.05 + r2() * 0.9;
+    cr.path = simulate(crowdOpts(), cr.truth, r2, 600, true);
+    renderCrowd();
+  }
+  function renderCrowd() {
+    const fin = cr.path[cr.path.length - 1];
+    $('crFinal').textContent = (fin * 100).toFixed(1) + '¢';
+    $('crTruth').textContent = cr.revealed ? (cr.truth * 100).toFixed(1) + '%' : '??';
+    $('crErr').textContent = cr.revealed ? (Math.abs(fin - cr.truth) * 100).toFixed(1) + ' pts' : '??';
+    $('crReveal').textContent = cr.revealed ? 'Hide truth' : 'Reveal truth';
+    $('crReveal').setAttribute('aria-pressed', cr.revealed);
+    const { ctx, w, h } = fit($('crowdCanvas'));
+    const pad = { l: 44, r: 16, t: 16, b: 30 };
+    const px = i => pad.l + i / (cr.path.length - 1) * (w - pad.l - pad.r);
+    const py = p => pad.t + (1 - p) * (h - pad.t - pad.b);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `11px ${MONO}`; ctx.fillStyle = C.faint;
+    [0, 0.25, 0.5, 0.75, 1].forEach(p => {
+      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(pad.l, py(p)); ctx.lineTo(w - pad.r, py(p)); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(p * 100) + '¢', pad.l - 8, py(p));
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    [0, 150, 300, 450, 600].forEach(i => ctx.fillText(i === 0 ? 'open' : i, px(i), h - pad.b + 10));
+    // area under price
+    const area = ctx.createLinearGradient(0, pad.t, 0, h - pad.b);
+    area.addColorStop(0, 'rgba(94,227,200,0.22)'); area.addColorStop(1, 'rgba(94,227,200,0)');
+    ctx.beginPath(); ctx.moveTo(px(0), py(0));
+    cr.path.forEach((p, i) => ctx.lineTo(px(i), py(p)));
+    ctx.lineTo(px(cr.path.length - 1), py(0)); ctx.closePath(); ctx.fillStyle = area; ctx.fill();
+    ctx.beginPath(); cr.path.forEach((p, i) => i ? ctx.lineTo(px(i), py(p)) : ctx.moveTo(px(i), py(p)));
+    ctx.strokeStyle = C.yes; ctx.lineWidth = 1.6; ctx.stroke();
+    const fx = px(cr.path.length - 1), fy = py(fin);
+    ctx.fillStyle = C.yes; ctx.beginPath(); ctx.arc(fx, fy, 4.5, 0, 6.283); ctx.fill();
+    if (cr.revealed) {
+      ctx.strokeStyle = C.brass; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(pad.l, py(cr.truth)); ctx.lineTo(w - pad.r, py(cr.truth)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = C.brass; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText('truth ' + (cr.truth * 100).toFixed(1) + '%', pad.l + 8, py(cr.truth) - 4);
+    }
+  }
+  $('crRun').onclick = () => { cr.revealed = false; runCrowd(true); };
+  $('crReveal').onclick = () => { cr.revealed = !cr.revealed; renderCrowd(); };
+  $('crInformed').oninput = () => { normalizeMix('i'); runCrowd(false); };
+  $('crChasers').oninput = () => { normalizeMix('c'); runCrowd(false); };
+  $('crNoise').oninput = e => { $('crNoiseOut').textContent = (+e.target.value).toFixed(2); runCrowd(false); };
+
+  /* ---------------- LENS (calibration) ---------------- */
+  let cal = null;
+  function runCal() {
+    const o = crowdOpts(), r = rng((Math.random() * 1e9) | 0);
+    const bins = Array.from({ length: 10 }, () => ({ n: 0, wins: 0, sumP: 0 }));
+    let brier = 0, lowN = 0, lowWins = 0, lowP = 0;
+    const M = 600;
+    for (let k = 0; k < M; k++) {
+      const truth = 0.02 + r() * 0.96;
+      const p = simulate(o, truth, r, 400);
+      const won = r() < truth ? 1 : 0;
+      brier += (p - won) ** 2;
+      const b = bins[Math.min(9, Math.floor(p * 10))]; b.n++; b.wins += won; b.sumP += p;
+      if (p < 0.3) { lowN++; lowWins += won; lowP += p; }
+    }
+    cal = { bins, brier: brier / M, bias: lowN ? (lowWins - lowP) / lowN : null };
+    renderCal();
+  }
+  function renderCal() {
+    $('calBrier').textContent = cal.brier.toFixed(3);
+    $('calBias').textContent = cal.bias == null ? 'n/a' : (cal.bias >= 0 ? '+' : '−') + Math.abs(cal.bias * 100).toFixed(1) + ' pts';
+    $('calBias').className = 'v ' + (cal.bias != null && cal.bias < 0 ? 'no' : 'yes');
+    const { ctx, w, h } = fit($('calCanvas'));
+    const pad = { l: 48, r: 18, t: 16, b: 40 };
+    const side = Math.min(w - pad.l - pad.r, h - pad.t - pad.b);
+    const ox = pad.l + (w - pad.l - pad.r - side) / 2;
+    const px = p => ox + p * side, py = p => pad.t + (1 - p) * side;
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `11px ${MONO}`; ctx.fillStyle = C.faint;
+    [0, 0.25, 0.5, 0.75, 1].forEach(p => {
+      ctx.strokeStyle = C.line;
+      ctx.beginPath(); ctx.moveTo(px(0), py(p)); ctx.lineTo(px(1), py(p)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px(p), py(0)); ctx.lineTo(px(p), py(1)); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(p * 100) + '%', px(0) - 8, py(p));
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(Math.round(p * 100) + '¢', px(p), py(0) + 8);
+    });
+    ctx.fillText('final price', px(0.5), py(0) + 24);
+    ctx.save(); ctx.translate(12, py(0.5)); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillText('won', 0, 0); ctx.restore();
+    // longshot zone
+    ctx.fillStyle = 'rgba(240,122,165,0.07)'; ctx.fillRect(px(0), py(1), px(0.3) - px(0), side);
+    ctx.fillStyle = C.no; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('longshots', px(0) + 6, py(1) + 6);
+    ctx.strokeStyle = C.dim; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(px(0), py(0)); ctx.lineTo(px(1), py(1)); ctx.stroke(); ctx.setLineDash([]);
+    const maxN = Math.max(...cal.bins.map(b => b.n));
+    const pts = cal.bins.filter(b => b.n >= 3).map(b => [b.sumP / b.n, b.wins / b.n, b.n]);
+    ctx.strokeStyle = 'rgba(94,227,200,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))); ctx.stroke();
+    pts.forEach(([x, y, n]) => {
+      const rr = 3 + 9 * Math.sqrt(n / maxN);
+      ctx.fillStyle = 'rgba(94,227,200,0.25)'; ctx.beginPath(); ctx.arc(px(x), py(y), rr, 0, 6.283); ctx.fill();
+      ctx.fillStyle = C.yes; ctx.beginPath(); ctx.arc(px(x), py(y), 3, 0, 6.283); ctx.fill();
+    });
+  }
+  $('calRun').onclick = runCal;
+
+  /* ---------------- EDGE ---------------- */
+  const fee = P => Math.ceil(0.07 * P * (1 - P) * 100 - 1e-9) / 100;
+  function renderEdge() {
+    const P = +$('edPrice').value / 100, q = +$('edMine').value / 100;
+    const bank = Math.max(0, +$('edBank').value || 0), frac = +$('edFrac').value, useFee = $('edFee').checked;
+    $('edPriceOut').textContent = Math.round(P * 100); $('edMineOut').textContent = Math.round(q * 100);
+    $('edFracOut').textContent = frac.toFixed(2);
+    const yes = { side: 'YES', price: P, win: q }, no = { side: 'NO', price: 1 - P, win: 1 - q };
+    [yes, no].forEach(s => { s.cost = s.price + (useFee ? fee(P) : 0); s.ev = s.win - s.cost; s.kelly = s.cost < 1 ? s.ev / (1 - s.cost) : 0; });
+    const best = yes.ev >= no.ev ? yes : no;
+    const cls = best.side === 'YES' ? 'yes' : 'no';
+    const money = x => '$' + x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    $('edCost').textContent = (best.cost * 100).toFixed(0) + '¢';
+    $('edEv').textContent = (best.ev / best.cost >= 0 ? '+' : '−') + Math.abs(best.ev / best.cost * 100).toFixed(1) + '%';
+    const v = $('edVerdict');
+    if (best.ev <= 0) {
+      $('edSide').textContent = 'Pass'; $('edSide').className = 'v';
+      $('edKelly').textContent = '0%'; $('edStake').textContent = '$0.00'; $('edQty').textContent = '0';
+      $('edWin').textContent = '—'; $('edLoss').textContent = '—';
+      const edgeNeeded = Math.ceil((best.cost - best.win) * 100);
+      v.innerHTML = `<strong>No edge.</strong> After fees, neither side pays at your ${Math.round(q * 100)}% view. You would need to be about ${Math.max(1, edgeNeeded)} more point${edgeNeeded === 1 ? '' : 's'} confident on the better side. Sitting out is a position too.`;
+      v.style.borderColor = 'rgba(206,196,255,0.28)';
+      return;
+    }
+    const stake = bank * best.kelly * frac;
+    const qty = Math.floor(stake / best.cost);
+    $('edSide').textContent = 'Buy ' + best.side; $('edSide').className = 'v ' + cls;
+    $('edKelly').textContent = (best.kelly * 100).toFixed(1) + '%';
+    $('edStake').textContent = money(qty * best.cost);
+    $('edQty').textContent = qty.toLocaleString();
+    $('edWin').textContent = '+' + money(qty * (1 - best.cost));
+    $('edLoss').textContent = '−' + money(qty * best.cost);
+    v.innerHTML = `<strong class="${cls}">Buy ${best.side} at ${Math.round(best.price * 100)}¢.</strong> You think it happens ${Math.round(best.win * 100)}% of the time and it costs ${(best.cost * 100).toFixed(0)}¢ all-in, an edge of ${(best.ev * 100).toFixed(1)}¢ per contract. At ${frac.toFixed(2)}× Kelly that is ${qty.toLocaleString()} contracts.`;
+    v.style.borderColor = cls === 'yes' ? 'rgba(94,227,200,0.5)' : 'rgba(240,122,165,0.5)';
+  }
+  ['edPrice', 'edMine', 'edBank', 'edFrac', 'edFee'].forEach(id => $(id).addEventListener('input', renderEdge));
+
+  /* ---------------- boot ---------------- */
+  function layoutAll() { layoutOrrery(); renderLmsr(); renderCrowd(); if (cal) renderCal(); }
+  normalizeMix('i');
+  runCrowd(false);
+  runCal();
+  renderEdge();
+  layoutAll();
+  if (!reduced) requestAnimationFrame(drawOrrery);
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layoutAll, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layoutAll(); });
+})();
+</script>
+</body>
+</html>
